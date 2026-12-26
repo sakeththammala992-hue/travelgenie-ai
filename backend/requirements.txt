@@ -1,0 +1,18 @@
+fastapi
+uvicorn[standard]
+pydantic
+python-multipart
+scikit-learn
+numpy
+reportlab
+pymongo
+pypdf
+openai
+# Optional heavy packages (omit on Vercel serverless to stay under 250 MB bundle limit):
+# pandas
+# pgmpy
+# langchain
+# langgraph
+# crewai
+# faiss-cpu
+# rapidocr-onnxruntime
