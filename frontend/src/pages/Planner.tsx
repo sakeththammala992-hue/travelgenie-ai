@@ -1,20 +1,40 @@
 import {useEffect,useState} from 'react'
-import {api,post,inr,API_BASE} from '../api'
+import {api,post,inr,API_BASE,detectMyLocation,getSavedLocation,MyLocation} from '../api'
 import {PieChart} from '../charts'
 
 export default function Planner({onPlanned}:{onPlanned:(t:any)=>void}){
   const [origins,setOrigins]=useState<string[]>([])
-  const [form,setForm]=useState<any>({origin:'Delhi',days:4,travellers:2,budget:80000,start_date:'2026-12-20',traveller_type:'family',interests:['heritage','culture'],hotel_category:'mid',preferred_transport:'Flight'})
+  const savedLoc=getSavedLocation()
+  const [myLoc,setMyLoc]=useState<MyLocation|null>(savedLoc)
+  const [locBusy,setLocBusy]=useState(false)
+  const [form,setForm]=useState<any>({origin:savedLoc?.city||'Delhi',origin_lat:savedLoc?.lat,origin_lng:savedLoc?.lng,days:4,travellers:2,budget:80000,start_date:'2026-12-20',traveller_type:'family',interests:['heritage','culture'],hotel_category:'mid',preferred_transport:'Flight'})
   const [plan,setPlan]=useState<any>(null); const [busy,setBusy]=useState(false); const [err,setErr]=useState('')
-  useEffect(()=>{api('/api/origins').then(setOrigins).catch(()=>{})},[])
+  useEffect(()=>{api('/api/origins').then((list:string[])=>{
+    setOrigins(savedLoc?.city && !list.includes(savedLoc.city) ? [savedLoc.city,...list] : list)
+  }).catch(()=>{})},[])
   const set=(k:string,v:any)=>setForm((f:any)=>({...f,[k]:v}))
+  async function useMyLoc(){
+    setLocBusy(true); setErr('')
+    try{
+      const loc=await detectMyLocation(); setMyLoc(loc)
+      setOrigins(prev=>prev.includes(loc.city)?prev:[loc.city,...prev])
+      setForm((f:any)=>({...f,origin:loc.city,origin_lat:loc.lat,origin_lng:loc.lng}))
+    }catch(ex:any){ setErr(ex?.message||'Could not detect your location. Please allow browser location access.') }
+    finally{ setLocBusy(false) }
+  }
   async function submit(e:any){e.preventDefault(); setBusy(true); setErr('')
     try{const r=await post('/api/trips/plan',form); setPlan(r); onPlanned(r); localStorage.setItem('tg_last_trip',JSON.stringify(r)); if(r.trip_id) localStorage.setItem('tg_last_trip_id',r.trip_id)}
     catch(ex:any){setErr(String(ex.message||ex))} finally{setBusy(false)}}
   const inp="w-full border rounded-xl px-3 py-2 dark:bg-slate-800 dark:border-slate-600"
   return <div><h1 className="text-3xl font-extrabold">AI Travel Planner</h1><p className="text-slate-500 mb-6">Coordinator → Destination · Transport · Hotel · Budget · Itinerary · Risk · Learning agents</p>
   <form onSubmit={submit} className="bg-white dark:bg-slate-800 rounded-3xl shadow p-6 grid md:grid-cols-3 gap-4">
-    <label>Starting city<select className={inp} value={form.origin} onChange={e=>set('origin',e.target.value)}>{origins.map(o=><option key={o}>{o}</option>)}</select></label>
+    <label>Starting city
+      <div className="flex gap-2">
+        <select className={inp} value={form.origin} onChange={e=>{const v=e.target.value; setForm((f:any)=>({...f,origin:v,origin_lat:myLoc?.city===v?myLoc.lat:undefined,origin_lng:myLoc?.city===v?myLoc.lng:undefined}))}}>{origins.map(o=><option key={o}>{o}</option>)}</select>
+        <button type="button" disabled={locBusy} onClick={useMyLoc} title="Use my current living location" className="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-slate-700 text-sky-700 dark:text-sky-300 text-xs font-bold whitespace-nowrap">{locBusy?'…':'📍'}</button>
+      </div>
+      {myLoc&&form.origin===myLoc.city&&<span className="text-[11px] text-emerald-600">📍 {myLoc.label||myLoc.city} ({myLoc.lat}, {myLoc.lng})</span>}
+    </label>
     <label>Start date<input type="date" className={inp} value={form.start_date} onChange={e=>set('start_date',e.target.value)}/></label>
     <label>Destination (optional — leave auto)<input className={inp} placeholder="auto-recommend" onChange={e=>set('destination_id',e.target.value||undefined)}/></label>
     <label>Days<input type="number" min={1} max={30} className={inp} value={form.days} onChange={e=>set('days',+e.target.value)}/></label>

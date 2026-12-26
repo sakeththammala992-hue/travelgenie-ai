@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {MapContainer,TileLayer,Marker,Popup,Polyline} from 'react-leaflet'
 import L from 'leaflet'
-import {api,post,inr,API_BASE} from '../api'
+import {api,post,inr,API_BASE,detectMyLocation,getSavedLocation} from '../api'
 import {Card} from './Planner'
 const icon=L.icon({iconUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',iconSize:[25,41],iconAnchor:[12,41],shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'})
 
@@ -14,16 +14,19 @@ export function DestinationsPage(){
 }
 
 export function FinderPage(){
-  const [dest,setDest]=useState('jaipur'); const [origin,setOrigin]=useState('Delhi'); const [origins,setOrigins]=useState<string[]>([])
+  const savedLoc=getSavedLocation()
+  const [dest,setDest]=useState('jaipur'); const [origin,setOrigin]=useState(savedLoc?.city||'Delhi'); const [origins,setOrigins]=useState<string[]>([])
   const [hotels,setHotels]=useState<any[]>([]); const [trans,setTrans]=useState<any[]>([])
-  const [live,setLive]=useState<any>(null); const [liveBusy,setLiveBusy]=useState(false)
-  useEffect(()=>{api('/api/origins').then(setOrigins).catch(()=>{})},[])
-  useEffect(()=>{api(`/api/hotels?destination_id=${dest}`).then(setHotels).catch(()=>{}); api(`/api/transport?destination_id=${dest}&origin=${origin}`).then(setTrans).catch(()=>{})},[dest,origin])
+  const [live,setLive]=useState<any>(null); const [liveBusy,setLiveBusy]=useState(false); const [locBusy,setLocBusy]=useState(false)
+  useEffect(()=>{api('/api/origins').then((list:string[])=>setOrigins(savedLoc?.city && !list.includes(savedLoc.city)?[savedLoc.city,...list]:list)).catch(()=>{})},[])
+  useEffect(()=>{api(`/api/hotels?destination_id=${dest}`).then(setHotels).catch(()=>{}); api(`/api/transport?destination_id=${dest}&origin=${encodeURIComponent(origin)}`).then(setTrans).catch(()=>{})},[dest,origin])
+  async function useMyLoc(){ setLocBusy(true); try{ const loc=await detectMyLocation(); setOrigins(p=>p.includes(loc.city)?p:[loc.city,...p]); setOrigin(loc.city) }catch{} finally{ setLocBusy(false) } }
   const inp="border rounded-xl px-3 py-2 dark:bg-slate-800 dark:border-slate-600"
   return <div><h1 className="text-3xl font-extrabold mb-4">Transportation &amp; Hotel Finder</h1>
     <p className="text-sm text-amber-600 mb-4">⚠️ Prices are distance/tier-based estimates/sample data (is_estimated) — not live availability. Verify before booking.</p>
     <div className="flex gap-3 mb-6 flex-wrap"><select className={inp} value={dest} onChange={e=>setDest(e.target.value)}>{['jaipur','manali','goa','alleppey','ladakh','paris','bali','dubai','kyoto','udaipur','maldives','rishikesh'].map(x=><option key={x} value={x}>{x}</option>)}</select>
     <select className={inp} value={origin} onChange={e=>setOrigin(e.target.value)}>{origins.map(o=><option key={o}>{o}</option>)}</select>
+    <button type="button" disabled={locBusy} onClick={useMyLoc} className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 px-4 py-2 rounded-xl text-sm font-bold">{locBusy?'Locating…':'📍 My Location'}</button>
     <button disabled={liveBusy} onClick={async()=>{setLiveBusy(true); try{setLive(await api(`/api/live/check?destination_id=${dest}&origin=${encodeURIComponent(origin)}`))}catch(e:any){setLive({error:String(e.message||e)})} finally{setLiveBusy(false)}}} className="bg-emerald-600 disabled:opacity-50 text-white px-5 py-2 rounded-xl font-bold">{liveBusy?'Fetching live…':'🔴 Check LIVE prices & hotels'}</button></div>
     {live&&<div className="mb-6"><Card title="🔴 Live check results">
       {live.error?<p className="text-rose-600 text-sm">{live.error}</p>:<>

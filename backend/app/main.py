@@ -63,6 +63,8 @@ def parse_month(start_date):
     return None
 
 def run_plan(req: TripRequest):
+    if req.origin and req.origin_lat is not None and req.origin_lng is not None:
+        ORIGINS[req.origin] = (req.origin_lat, req.origin_lng)
     d=req.model_dump(); d["_month"]=parse_month(req.start_date)
     if req.destination_type and not req.destination_id:
         # map type word to interest
@@ -115,6 +117,35 @@ def destination(dest_id:str):
     return d
 @app.get("/api/origins")
 def origins(): return list(ORIGINS.keys())
+@app.get("/api/location/resolve")
+def resolve_location(lat: float, lng: float):
+    import urllib.request
+    from .data import haversine
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise HTTPException(400, "Invalid coordinates")
+    nearest = min(ORIGINS.items(), key=lambda kv: haversine((lat, lng), kv[1]))
+    nearest_city, nearest_coords = nearest[0], nearest[1]
+    dist_km = round(haversine((lat, lng), nearest_coords), 1)
+    city, state, country, source = nearest_city, "", "", "nearest-origin-fallback"
+    try:
+        url = f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lng}&zoom=10"
+        req = urllib.request.Request(url, headers={"User-Agent": "TravelGenieAI/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            geo = json.load(r)
+        addr = geo.get("address", {})
+        resolved_city = addr.get("city") or addr.get("town") or addr.get("village") or addr.get("state_district") or addr.get("county")
+        if resolved_city:
+            city = resolved_city
+            state = addr.get("state", "")
+            country = addr.get("country", "")
+            source = "openstreetmap-nominatim"
+    except Exception:
+        pass
+    ORIGINS[city] = (lat, lng)
+    label = ", ".join(x for x in (city, state, country) if x)
+    return {"city": city, "state": state, "country": country, "label": label,
+            "lat": round(lat, 5), "lng": round(lng, 5),
+            "nearest_origin": nearest_city, "distance_to_nearest_km": dist_km, "source": source}
 @app.get("/api/hotels")
 def hotels(destination_id:str="jaipur", category:str|None=None):
     d=next((x for x in DESTINATIONS if x["id"]==destination_id),None)

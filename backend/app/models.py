@@ -8,6 +8,8 @@ class LoginIn(BaseModel):
 
 class TripRequest(BaseModel):
     origin: str = "Delhi"
+    origin_lat: Optional[float] = None
+    origin_lng: Optional[float] = None
     destination_id: Optional[str] = None
     destination_type: Optional[str] = None
     start_date: Optional[str] = None  # YYYY-MM-DD

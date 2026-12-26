@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {api,post,inr} from '../api'
+import {api,post,inr,detectMyLocation,getSavedLocation,MyLocation} from '../api'
 import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer} from 'recharts'
 
 export const DEST_IMAGES:Record<string,string>={
@@ -23,6 +23,15 @@ export function Home({go,onPlanned}:{go:(p:string)=>void,onPlanned?:(t:any)=>voi
   const [reviews,setReviews]=useState<any>(null)
   const [nl,setNl]=useState('I want to travel from Hyderabad to Goa for 5 days with 3 friends. Our total budget is ₹40,000. We prefer beaches, adventure activities, affordable hotels, and good restaurants.')
   const [nlBusy,setNlBusy]=useState(false); const [nlMsg,setNlMsg]=useState<any>(null); const [answers,setAnswers]=useState<any>({})
+  const [myLoc,setMyLoc]=useState<MyLocation|null>(()=>getSavedLocation()); const [locBusy,setLocBusy]=useState(false)
+  async function useMyLoc(){
+    setLocBusy(true)
+    try{
+      const loc=await detectMyLocation(); setMyLoc(loc)
+      setNl(prev=>/\bfrom\s+[A-Za-z\s]+?\s+to\b/i.test(prev)?prev.replace(/\bfrom\s+[A-Za-z\s]+?\s+to\b/i,`from ${loc.city} to`):`From ${loc.city}, ${prev}`)
+    }catch(e:any){ setNlMsg({error:e?.message||'Could not access your location. Please allow location permission.'}) }
+    finally{ setLocBusy(false) }
+  }
   useEffect(()=>{api('/api/destinations').then(setDests).catch(()=>{}); api('/api/reviews').then(setReviews).catch(()=>{})},[])
   async function askAI(ans?:any){
     setNlBusy(true); setNlMsg(null)
@@ -44,8 +53,10 @@ export function Home({go,onPlanned}:{go:(p:string)=>void,onPlanned?:(t:any)=>voi
         <p className="mt-3 max-w-2xl text-sky-100">Ten specialised agents research destinations, transport, hotels, food and weather — then optimise your itinerary and budget into a complete, editable travel plan.</p>
         <div className="mt-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-3xl p-3 flex flex-col md:flex-row gap-2 max-w-3xl shadow-xl">
           <input value={nl} onChange={e=>setNl(e.target.value)} className="flex-1 text-slate-800 dark:text-slate-100 dark:bg-transparent px-4 py-3 rounded-2xl outline-none" placeholder="e.g. Hyderabad to Goa, 5 days, 3 friends, ₹40,000, beaches & adventure…"/>
+          <button type="button" disabled={locBusy} onClick={useMyLoc} title="Detect where you are living" className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold px-4 py-3 rounded-2xl disabled:opacity-50 text-sm whitespace-nowrap">{locBusy?'Locating…':'📍 My Location'}</button>
           <button disabled={nlBusy} onClick={()=>askAI()} className="bg-gradient-to-r from-sky-600 to-indigo-600 text-white font-bold px-7 py-3 rounded-2xl disabled:opacity-50 shadow">{nlBusy?'Agents working…':'✨ Plan with AI'}</button>
         </div>
+        {myLoc&&<div className="mt-2 text-xs text-sky-100">📍 Living location detected: <b>{myLoc.label||myLoc.city}</b> ({myLoc.lat}, {myLoc.lng})</div>}
         {nlMsg?.needs_info&&<div className="mt-4 bg-white/95 text-slate-800 rounded-2xl p-4 max-w-3xl">
           <b>🤖 A few quick questions before I plan:</b>
           {nlMsg.missing.map((m:any)=><label key={m.field} className="block mt-2 text-sm">{m.question}<input value={answers[m.field]||''} onChange={e=>setAnswers({...answers,[m.field]:e.target.value})} className="border rounded-xl px-3 py-2 w-full mt-1 dark:bg-slate-800 dark:border-slate-600" placeholder={m.field==='budget'?'e.g. 50000':m.field==='days'?'e.g. 4':''}/></label>)}
