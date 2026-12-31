@@ -8,8 +8,6 @@ class LoginIn(BaseModel):
 
 class TripRequest(BaseModel):
     origin: str = "Delhi"
-    origin_lat: Optional[float] = None
-    origin_lng: Optional[float] = None
     destination_id: Optional[str] = None
     destination_type: Optional[str] = None
     start_date: Optional[str] = None  # YYYY-MM-DD
@@ -100,3 +98,19 @@ class BookingIn(BaseModel):
     refund_policy: str = ""; notes: str = ""
 class LocationIn(BaseModel):
     user_id: str; lat: float; lng: float; consent: bool = False
+
+# --- 2026 guidelines: Modules I, II, IV, V ---
+class UninformedIn(BaseModel):
+    origin_city: str = "Pune"
+    destination_city: str = "Jaipur"
+    dls_limit: int = Field(default=2, ge=0, le=8)
+class InferenceIn(BaseModel):
+    origin: str = "Delhi"
+    destination_id: Optional[str] = "jaipur"
+    traveller_type: str = "family"
+    interests: List[str] = []
+    budget: int = Field(default=80000, ge=1000)
+    days: int = Field(default=4, ge=1, le=30)
+    travellers: int = Field(default=2, ge=1, le=50)
+    start_date: Optional[str] = None
+    query: str = "TopRecommendation(?d)"

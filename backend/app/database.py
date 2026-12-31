@@ -68,13 +68,6 @@ def get_db():
         except Exception as e:
             print(f"Mongo unavailable ({e}) -> JSON store fallback")
     base=os.path.join(os.path.dirname(__file__),"..","data_store.json")
-    abs_base=os.path.abspath(base)
-    if os.getenv("VERCEL") or not os.access(os.path.dirname(abs_base), os.W_OK):
-        tmp_path="/tmp/data_store.json"
-        if not os.path.exists(tmp_path) and os.path.exists(abs_base):
-            import shutil
-            shutil.copyfile(abs_base, tmp_path)
-        return JsonDB(tmp_path),"json-tmp"
-    return JsonDB(abs_base),"json-local"
+    return JsonDB(os.path.abspath(base)),"json-local"
 
 DB, DB_KIND = get_db()

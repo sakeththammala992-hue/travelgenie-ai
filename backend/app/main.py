@@ -18,8 +18,8 @@ from fastapi import UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse
 from collections import defaultdict, deque
 
-app=FastAPI(title="TravelGenie AI", version="1.0.0",
-            description="Multi-agent travel planning: Modules III (Informed Search), VI (KB Reasoning), VII (State Space Planning), VIII (Bayesian Uncertainty), IX (Learning Agents). Prices are estimates unless marked live.")
+app=FastAPI(title="TravelGenie AI", version="1.1.0",
+            description="Multi-agent travel planning covering ALL Fundamentals-of-AI Modules I-IX: I Agent/PEAS+performance measures (GET /api/agent/spec), II Uninformed Search UCS/BFS/DLS/IDS (/api/search/uninformed), III Informed Search A*/Best-First/Hill-Climbing/Beam (/api/search/run), IV Optimal Decisions CSP-backtracking + alpha-beta minimax (/api/decision/run), V FOL Inference forward/backward chaining (/api/inference/run), VI Knowledge Representation (/api/kb/query), VII State-Space Planning (in every plan), VIII Bayesian Uncertainty (/api/bayesian/infer), IX Learning Agents (/api/ml/recommend). Prices are estimates unless marked live.")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 SECRET=os.getenv("JWT_SECRET","travelgenie-dev-secret-change-me")
 
@@ -63,19 +63,31 @@ def parse_month(start_date):
     return None
 
 def run_plan(req: TripRequest):
-    if req.origin and req.origin_lat is not None and req.origin_lng is not None:
-        ORIGINS[req.origin] = (req.origin_lat, req.origin_lng)
     d=req.model_dump(); d["_month"]=parse_month(req.start_date)
     if req.destination_type and not req.destination_id:
         # map type word to interest
         if req.destination_type.lower() not in [x.lower() for x in d["interests"]]: d["interests"].append(req.destination_type)
     return CoordinatorAgent().run(d), d
 
+MODULE_MAP={
+  "I":"Agent design PEAS + ethics + live performance measures (GET /api/agent/spec)",
+  "II":"Uninformed Search UCS/BFS/DLS/IDS on city graph (POST /api/search/uninformed)",
+  "III":"Informed Search A*/BestFirst/HillClimbing/Beam (POST /api/search/run)",
+  "IV":"Optimal Decisions: CSP backtracking (MRV) + alpha-beta minimax (POST /api/decision/run)",
+  "V":"Inference: FOL unification, forward + backward chaining (POST /api/inference/run)",
+  "VI":"Knowledge Representation frames+relations (POST /api/kb/query)",
+  "VII":"State-Space Planning (in every plan response: planner_analysis)",
+  "VIII":"Bayesian Network uncertainty (POST /api/bayesian/infer)",
+  "IX":"Learning Agents DecisionTree/kNN/Q-learning (POST /api/ml/recommend)"}
 @app.get("/")
-def root(): return {"service":"TravelGenie AI","version":"1.0.0","db":DB_KIND,"docs":"/docs",
-  "modules":{"III":"A*/BestFirst/HillClimbing/Beam (/api/search/run)","VI":"KB frames+reasoning (/api/kb/query)",
-             "VII":"StateSpace/PartialOrder/Hierarchical in plan output","VIII":"Bayesian (/api/bayesian/infer)",
-             "IX":"DecisionTree/kNN/Q-learning (/api/ml/*)"}}
+def root(): return {"service":"TravelGenie AI","version":"1.1.0","db":DB_KIND,"docs":"/docs","modules":MODULE_MAP}
+@app.get("/api/modules")
+def modules_map(): return {"modules":MODULE_MAP,
+  "demo_sequence":["GET /api/agent/spec","POST /api/search/uninformed {Pune->Jaipur}","POST /api/search/run {jaipur}",
+                   "POST /api/decision/run {Delhi,jaipur,4d,2trav,80000,Flight,mid} then budget=45000 (backtrack) and 15000 (UNSAT)",
+                   "POST /api/inference/run {family, heritage, query TopRecommendation(?d)}","POST /api/kb/query {family travel?}",
+                   "POST /api/trips/plan (planner_analysis in response)","POST /api/bayesian/infer","POST /api/ml/recommend"],
+  "note":"Every module is also integrated into POST /api/trips/plan output (uninformed_search, csp_analysis, game_analysis, inference_analysis, agent_performance)."}
 @app.get("/api/health")
 def health(): return {"status":"ok","db":DB_KIND,"time":datetime.now(timezone.utc).isoformat()}
 
@@ -117,35 +129,6 @@ def destination(dest_id:str):
     return d
 @app.get("/api/origins")
 def origins(): return list(ORIGINS.keys())
-@app.get("/api/location/resolve")
-def resolve_location(lat: float, lng: float):
-    import urllib.request
-    from .data import haversine
-    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-        raise HTTPException(400, "Invalid coordinates")
-    nearest = min(ORIGINS.items(), key=lambda kv: haversine((lat, lng), kv[1]))
-    nearest_city, nearest_coords = nearest[0], nearest[1]
-    dist_km = round(haversine((lat, lng), nearest_coords), 1)
-    city, state, country, source = nearest_city, "", "", "nearest-origin-fallback"
-    try:
-        url = f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lng}&zoom=10"
-        req = urllib.request.Request(url, headers={"User-Agent": "TravelGenieAI/1.0"})
-        with urllib.request.urlopen(req, timeout=4) as r:
-            geo = json.load(r)
-        addr = geo.get("address", {})
-        resolved_city = addr.get("city") or addr.get("town") or addr.get("village") or addr.get("state_district") or addr.get("county")
-        if resolved_city:
-            city = resolved_city
-            state = addr.get("state", "")
-            country = addr.get("country", "")
-            source = "openstreetmap-nominatim"
-    except Exception:
-        pass
-    ORIGINS[city] = (lat, lng)
-    label = ", ".join(x for x in (city, state, country) if x)
-    return {"city": city, "state": state, "country": country, "label": label,
-            "lat": round(lat, 5), "lng": round(lng, 5),
-            "nearest_origin": nearest_city, "distance_to_nearest_km": dist_km, "source": source}
 @app.get("/api/hotels")
 def hotels(destination_id:str="jaipur", category:str|None=None):
     d=next((x for x in DESTINATIONS if x["id"]==destination_id),None)
@@ -205,7 +188,11 @@ def search_run(body: SearchIn):
     points=[dict(id="HOTEL",name="Hotel",lat=d["lat"],lng=d["lng"])]+[dict(id=a[0].replace(" ","_"),name=a[0],lat=a[1],lng=a[2]) for a in d["attractions"]]
     g=build_graph(points); coords={p["id"]:(p["lat"],p["lng"]) for p in points}
     ids=[p["id"] for p in points[1:]]
-    return {"module":"III - Informed Search","destination":d["name"],"graph_nodes":len(points),"comparison":compare_all(g,"HOTEL",ids[-1],ids,coords)}
+    from .ai.uninformed_search import compare_uninformed
+    return {"module":"III - Informed Search (+ II uninformed on same graph)","destination":d["name"],"graph_nodes":len(points),
+            "comparison":compare_all(g,"HOTEL",ids[-1],ids,coords),
+            "module_II_on_same_graph":compare_uninformed(g,"HOTEL",ids[-1],dls_limit=2),
+            "lesson":"Same nodes/edges: UCS (g only) vs A* (g+h) - the heuristic's saving in nodes explored is the Module II->III story."}
 
 @app.post("/api/kb/query")
 def kb_query(body: KBQuery): return {"module":"VI - Knowledge Representation & Reasoning", **KB.query(body.question)}
@@ -215,6 +202,72 @@ def bayesian(body: BayesianIn): return {"module":"VIII - Uncertainty (Bayesian N
 def ml_recommend(body: TripRequest):
     d=body.model_dump(); fb=DB.find("feedback")
     return {"module":"IX - Learning Agents", **learn(d, fb)}
+# ================= 2026 GUIDELINES: Modules I, II, IV, V =================
+@app.get("/api/agent/spec")
+def agent_spec_ep(trip_id: str|None=None):
+    """Module I: PEAS agent design + ethics. With ?trip_id=, adds performance
+    measures computed live from that stored plan."""
+    from .ai.agent_spec import agent_spec, performance_measures
+    out=agent_spec()
+    if trip_id:
+        t=DB.find_one("trips",lambda x:x["_id"]==trip_id)
+        if not t: raise HTTPException(404,"Trip not found")
+        out["performance_for_trip"]=performance_measures(t["request"], t["result"])
+    return out
+
+@app.post("/api/search/uninformed")
+def search_uninformed(body: UninformedIn):
+    """Module II: UCS (optimal, g-only) vs BFS (fewest hops) vs DLS/IDS on the
+    city route graph. Unknown cities -> 400 with the known-city list."""
+    from .ai.uninformed_search import CITY_GRAPH, CITIES, compare_uninformed
+    if body.origin_city not in CITY_GRAPH or body.destination_city not in CITY_GRAPH:
+        raise HTTPException(400, f"Unknown city. Known cities: {CITIES}")
+    return {"origin":body.origin_city,"destination":body.destination_city,
+            "graph":"City route graph (sample distances; leg fare = train-proxy 600+1.1/km, estimated)",
+            "comparison":compare_uninformed(CITY_GRAPH, body.origin_city, body.destination_city, dls_limit=body.dls_limit)}
+
+def _dest_or_404(dest_id):
+    d=next((x for x in DESTINATIONS if x["id"]==(dest_id or "jaipur")),None)
+    if not d: raise HTTPException(404,"Destination not found")
+    return d
+
+@app.post("/api/decision/csp")
+def decision_csp(body: TripRequest):
+    """Module IV (1/2): CSP over Transport x HotelCategory x Pace, backtracking
+    with MRV + forward checking. Tight budget -> backtracks; tiny budget -> UNSAT."""
+    from .ai.decision import csp_solve
+    d=body.model_dump(); d["_month"]=parse_month(body.start_date)
+    return csp_solve(d, _dest_or_404(body.destination_id))
+
+@app.post("/api/decision/minimax")
+def decision_minimax(body: TripRequest):
+    """Module IV (2/2): traveller (MAX) vs hostile Nature (MIN); minimax vs
+    alpha-beta pruning (identical value, fewer leaves - counters prove it)."""
+    from .ai.decision import minimax_plan_choice
+    d=body.model_dump(); d["_month"]=parse_month(body.start_date)
+    return minimax_plan_choice(d, _dest_or_404(body.destination_id))
+
+@app.post("/api/decision/run")
+def decision_run(body: TripRequest):
+    from .ai.decision import csp_solve, minimax_plan_choice
+    d=body.model_dump(); d["_month"]=parse_month(body.start_date)
+    dest=_dest_or_404(body.destination_id)
+    return {"module":"IV - Optimal Decisions in Games","destination":dest["name"],
+            "csp":csp_solve(d,dest), "game":minimax_plan_choice(d,dest),
+            "note":"CSP = feasible assignment under hard constraints (backtracking proof). Minimax = robust plan choice under worst-case scenarios (alpha-beta proof). Try budget 80000 (easy), 45000 (backtrack), 15000 (UNSAT)."}
+
+@app.post("/api/inference/run")
+def inference_run(body: InferenceIn):
+    """Module V: FOL facts from the KB + request, forward chaining derivation
+    trace, and a backward-chaining proof tree for the query."""
+    from .ai.inference import analyse_inference
+    req={"origin":body.origin,"traveller_type":body.traveller_type,"interests":body.interests,
+         "budget":body.budget,"days":body.days,"travellers":body.travellers,"_month":parse_month(body.start_date)}
+    try:
+        return analyse_inference(req, _dest_or_404(body.destination_id), None, body.query)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
 @app.post("/api/chat")
 def chat(body: ChatIn):
     docs=rag_search(body.message); ans=llm_answer(body.message,docs)

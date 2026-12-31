@@ -4,7 +4,8 @@ import Planner from './pages/Planner'
 import {DestinationsPage,FinderPage,MapPage,MyTripsPage,AILabPage,AssistantPage,SettingsPage} from './pages/OtherPages'
 import {AgentCenterPage,BudgetPage,GroupPage,DocumentsPage,ExpensesPage,AlertsPage,ProfilePage} from './pages/V2Pages'
 import {SimulatorPage,ToolsPage,WatchPage,SafetyPage,JournalPage,BookingsPage,OfflinePage,SharedTripPage} from './pages/V3Pages'
-const NAV:[string,string][]=[['home','🏠 Home'],['dashboard','📊 Dashboard'],['planner','✨ AI Travel Planner'],['agents','🤖 Agent Activity'],['destinations','🌍 Explore'],['finder','🚆 Transport & Hotels'],['map','🗺️ Map'],['budget','💰 Budget'],['simulator','🔮 Simulate & Compare'],['groups','👥 Group Travel'],['documents','📄 Documents'],['expenses','🧾 Expenses'],['alerts','🔔 Alerts'],['watch','👀 Price Watch'],['tools','🎒 Trip Tools'],['safety','🛡️ Safety & Receipts'],['journal','📔 Journal'],['bookings','🎫 Bookings'],['offline','📴 Offline'],['trips','🧳 My Trips'],['ailab','🧪 AI Lab'],['assistant','💬 AI Companion'],['profile','👤 Profile & Memory'],['settings','⚙️ Settings']]
+import ModulesPage from './pages/ModulesPage'
+const NAV:[string,string][]=[['home','🏠 Home'],['dashboard','📊 Dashboard'],['planner','✨ AI Travel Planner'],['agents','🤖 Agent Activity'],['destinations','🌍 Explore'],['finder','🚆 Transport & Hotels'],['map','🗺️ Map'],['budget','💰 Budget'],['simulator','🔮 Simulate & Compare'],['groups','👥 Group Travel'],['documents','📄 Documents'],['expenses','🧾 Expenses'],['alerts','🔔 Alerts'],['watch','👀 Price Watch'],['tools','🎒 Trip Tools'],['safety','🛡️ Safety & Receipts'],['journal','📔 Journal'],['bookings','🎫 Bookings'],['offline','📴 Offline'],['trips','🧳 My Trips'],['modules','🎓 Modules I–IX Lab'],['ailab','🧪 AI Lab'],['assistant','💬 AI Companion'],['profile','👤 Profile & Memory'],['settings','⚙️ Settings']]
 export default function App(){
   const shareToken=(window.location.hash.match(/share=([\w-]+)/)||[])[1]||''
   const [page,setPage]=useState('home'); const [dark,setDark]=useState(false)
@@ -34,6 +35,7 @@ export default function App(){
       {page==='expenses'&&<ExpensesPage/>}
       {page==='alerts'&&<AlertsPage/>}
       {page==='trips'&&<MyTripsPage trip={trip} setTrip={setTrip}/>}
+      {page==='modules'&&<ModulesPage/>}
       {page==='ailab'&&<AILabPage/>}
       {page==='assistant'&&<AssistantPage/>}
       {page==='simulator'&&<SimulatorPage/>}
@@ -46,6 +48,6 @@ export default function App(){
       {page==='profile'&&<ProfilePage/>}
       {page==='settings'&&<SettingsPage/>}
     </main>
-    <footer className="text-center text-sm text-slate-400 py-8 px-4">TravelGenie AI • 10-Agent Autonomous Planning • Search (III) · KB Reasoning (VI) · State-Space Planning (VII) · Bayesian Uncertainty (VIII) · Learning Agents (IX)<br/>Weather/currency are live APIs; transport & hotel prices are labelled estimates — verify before booking.</footer>
+    <footer className="text-center text-sm text-slate-400 py-8 px-4">TravelGenie AI • Fundamentals of AI Modules I–IX (see 🎓 Modules I–IX Lab) • Agent/PEAS (I) · Uninformed Search (II) · Informed Search (III) · CSP + Minimax (IV) · Inference (V) · Knowledge Representation (VI) · State-Space Planning (VII) · Bayesian Uncertainty (VIII) · Learning Agents (IX)<br/>Weather/currency are live APIs; transport & hotel prices are labelled estimates — verify before booking.</footer>
   </div>
 }

@@ -154,7 +154,7 @@ def hotels_for(dest, tier_pref=None):
     return out
 
 def transport_options(origin_city, dest):
-    o = ORIGINS.get(origin_city) or next((v for k, v in ORIGINS.items() if k.lower() == (origin_city or "").lower()), None) or ORIGINS["Delhi"]
+    o = ORIGINS.get(origin_city, ORIGINS["Delhi"])
     d = haversine(o, (dest["lat"], dest["lng"]))
     opts=[]
     # flight: base 3000 + 4.5/km, 750 km/h + 1.5h overhead

@@ -74,6 +74,37 @@ class CoordinatorAgent:
             result.update(enrich_plan(req, chosen, chosen_t, chosen_h, result))
         except Exception as e:
             result["v2_error"]=f"{type(e).__name__}: {e}"
+        # --- Modules I, II, IV, V (2026 guidelines): integrated into EVERY plan ---
+        # II uninformed search (cheapest city route), IV CSP+minimax decision,
+        # V logic inference, I live performance measures. Each in its own
+        # try/except so an exotic destination can never break plan generation.
+        try:
+            from .uninformed_search import city_route_analysis
+            result["uninformed_search"]=city_route_analysis(req.get("origin","Delhi"), chosen["name"])
+        except Exception as e:
+            result["uninformed_search"]={"module":"II - Uninformed Search","error":f"{type(e).__name__}: {e}"}
+        try:
+            from .decision import csp_solve, minimax_plan_choice
+            result["csp_analysis"]=csp_solve(req, chosen)
+            result["game_analysis"]=minimax_plan_choice(req, chosen)
+        except Exception as e:
+            result["csp_analysis"]={"module":"IV - CSP/Minimax","error":f"{type(e).__name__}: {e}"}
+            result["game_analysis"]={"module":"IV - CSP/Minimax","error":f"{type(e).__name__}: {e}"}
+        try:
+            from .inference import analyse_inference
+            result["inference_analysis"]=analyse_inference(req, chosen, result, f"TopRecommendation({chosen['name']})")
+        except Exception as e:
+            result["inference_analysis"]={"module":"V - Inference","error":f"{type(e).__name__}: {e}"}
+        # register the new specialists in the agent activity list shown in UI
+        result["agents_status"]=list(result.get("agents_status",[]))+[
+            dict(agent="UninformedSearchAgent",task="Module II: UCS/BFS/DLS/IDS cheapest-route search",status="completed"),
+            dict(agent="ConstraintSolverAgent",task="Module IV: CSP backtracking + alpha-beta minimax robust choice",status="completed"),
+            dict(agent="InferenceAgent",task="Module V: forward chaining + backward-chaining proof",status="completed")]
+        try:
+            from .agent_spec import performance_measures
+            result["agent_performance"]=performance_measures(req, result)
+        except Exception as e:
+            result["agent_performance"]={"module":"I - Performance measures","error":f"{type(e).__name__}: {e}"}
         return result
 
 class DestinationAgent:

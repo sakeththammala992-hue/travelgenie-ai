@@ -2,7 +2,9 @@
 
 A full-stack platform where **7 specialised agents** (Coordinator, Destination, Transportation, Hotel,
 Itinerary, Budget, Risk) + a Learning Agent collaborate to plan a trip end-to-end, implementing
-Fundamentals of AI **Modules III, VI, VII, VIII, IX as working code** (AI Lab page demos each live).
+Fundamentals of AI **ALL Modules I–IX as working code** (the 🎓 Modules I–IX Lab page demos each live, in order).
+See `docs/MODULE-I-IX-MAPPING.md` (concept → file → endpoint → why), `docs/TESTING.md` (24 verified test cases),
+and `docs/PRESENTATION.md` (slide outline, live-demo script, Q&A).
 
 > **Data honesty:** hotel/flight/train prices are **distance/tier-based estimates (`is_estimated=true`)**,
 > clearly labelled in API + UI — never presented as live availability. Coordinates, distances, budgets,
@@ -35,7 +37,11 @@ Docker: `docker compose up` (mongo + backend + frontend).
 ## Phase 2 — AI & Mathematical Design → Module map
 | Module | Implementation | Where |
 |---|---|---|
+| **I Introduction to AI** | Intelligent-agent design (PEAS: performance measures, environment properties, actuators, sensors), agent program loop, design justifications + ethics; performance measures **computed live from each finished plan** (budget %, feasible days, duplicates, search/Bayes/CSP/CV values) | `agent_spec.py`, `GET /api/agent/spec`, `agent_performance` in every plan |
+| **II Uninformed Search** | **Uniform Cost Search** (optimal, priority=g only), BFS (fewest hops), Depth-Limited Search, Iterative Deepening over a 14-city route graph (leg fare = train-proxy 600+1.1/km, same formula as transport pricing); also run on the attraction graph for the II-vs-III comparison | `uninformed_search.py`, `POST /api/search/uninformed`, Modules Lab |
 | **III Informed Search** | A* (f=g+h), Greedy Best-First, Hill-Climbing (swap improvement), Beam Search (width 3) over haversine attraction graph; traces with g/h/f exposed | `backend/app/ai/search_algorithms.py`, `POST /api/search/run`, AI Lab |
+| **IV Optimal Decisions in Games** | **CSP solved by backtracking with MRV + forward checking** over Transport×Hotel×Pace (budget/distance/duration constraints; UNSAT returns cheapest-possible + shortfall + relaxations) and a **game tree: traveller(MAX) vs hostile Nature(MIN), minimax vs alpha–beta pruning** with move ordering (identical value, fewer leaves — counters in API) | `decision.py`, `POST /api/decision/run` (`/csp`, `/minimax`), Modules Lab |
+| **V Inferences** | **First-order logic**: grounded KB facts + generic unification, **forward chaining** (all derivations with fired-rule trace, R1–R7) and **backward chaining** (goal proof trees; existential `(?d)` binding; false goals fail cleanly) | `inference.py`, `POST /api/inference/run`, Modules Lab |
 | **VI Knowledge Representation** | Frames (Destination slots) + semantic relations (`suitableFor`, `hasAttraction`, `hasHotelSample`, transport modes); rule reasoning: family-suitable, adventure attractions, hotels-near-attraction (≤5 km), within-budget | `knowledge_base.py`, `POST /api/kb/query` |
 | **VII State-Space Planning** | Initial=user req, Goal=feasible itinerary ≤budget; Simple greedy planner, State-Space A* over (transport,hotel,attractions), Partial-Order (topological prerequisites), Hierarchical HTN decomposition; replan-on-change helper | `planner.py`, in every plan response (`planner_analysis`) |
 | **VIII Uncertainty (Bayesian)** | 9-var BN (Season→Weather→DelayRisk/Suitability; PriceVolatility+BudgetFlex→OverrunRisk→OverallSuccess), explicit CPTs + assumptions, **exact enumeration + forward-sampling**, pgmpy model built & validated when installed | `bayesian.py`, `POST /api/bayesian/infer` |
@@ -68,14 +74,18 @@ travelgenie-ai/
 `GET /api/health · /api/dashboard/stats · /api/destinations · /api/hotels · /api/transport · /api/trips`
 `POST /api/trips/plan` (run all agents, saves trip) · `POST /api/auth/register|login` (JWT)
 `POST /api/search/run` · `POST /api/kb/query` · `POST /api/bayesian/infer` · `POST /api/ml/recommend`
+`GET /api/agent/spec` (I) · `POST /api/search/uninformed` (II) · `POST /api/decision/run|csp|minimax` (IV) · `POST /api/inference/run` (V) · `GET /api/modules` · every plan also returns `uninformed_search`, `csp_analysis`, `game_analysis`, `inference_analysis`, `agent_performance`
 `POST /api/chat` (RAG+KB) · `POST /api/trips/{id}/feedback` · `GET /api/reports/{id}` · `GET /api/reports/{id}/pdf`
 
 ## Phase 7 — Testing (verified)
 ```bash
-cd backend && python tests/test_ai.py     # 6 unit tests: haversine, A*/hill/beam, Bayesian monotonicity, KB, planner+entropy
+cd backend && python tests/test_ai.py                      # 6 unit tests: haversine, A*/hill/beam, Bayesian monotonicity, KB, planner+entropy
+python tests/test_modules_iix.py                           # 12 unit tests: PEAS/performance, UCS≤BFS cost, DLS/IDS, CSP accept/backtrack/UNSAT, minimax=α-β, unify/FC/BC (ALL PASS)
+python test_v5_guidelines.py                               # needs server on 8000: I→II→IV→V live + plan integration (ALL_V5_GUIDELINES_OK)
 python test_e2e.py                        # needs server on 8027: plan→search→KB→Bayesian→ML→chat→stats→PDF→auth→feedback (ALL_OK)
 cd frontend && npm run build              # tsc + vite build (verified)
 ```
+Full evidence table (24 cases incl. incorrect inputs): `docs/TESTING.md`.
 Verified outputs (Delhi→Jaipur, 4d, 2 travellers, ₹80k): Balanced ₹47,036 (58.8%),
 A* 2.56 km vs Hill-Climbing tour 20.18 km vs Beam 15.05 km, Decision-Tree CV 0.79 / kNN 0.85,
 pgmpy model valid. _(Re-run to get current numbers — nothing above is hardcoded in the UI.)_
@@ -121,6 +131,15 @@ All v1/v2 features preserved. New in `app/ai/v3.py` + routes in `main.py`:
 4. **Background jobs**: daemon thread re-checks price watchers every `JOB_INTERVAL_SEC` (default 900 s), queues/sends email via SMTP when `SMTP_*`+`ALERT_EMAIL` are set (otherwise logged in-app — status at `/api/jobs/status`, manual run at `/api/jobs/run`).
 6. **Booking deep links**: Booking.com/Google Hotels/Google Flights/MakeMyTrip/Skyscanner search URLs with trip pre-filled (live prices on partner sites; TravelGenie takes no payment).
 Tests: `test_v4.py` (ALL_V4_OK — OSRM, OSM hotels, ICS, share, jobs). New env vars documented in `.env.example`.
+
+## Guidelines Upgrade (v5, 2026): Complete Modules I–IX for Presentation
+All v1–v4 features preserved; plan responses gain `uninformed_search`, `csp_analysis`, `game_analysis`, `inference_analysis`, `agent_performance`.
+- **Module I** `GET /api/agent/spec`: PEAS agent design, environment properties, ethics; `?trip_id=` adds live performance measures. Planner shows a 🎓 Modules I–IX card scored from the plan.
+- **Module II** `POST /api/search/uninformed`: UCS/BFS/DLS/IDS on the city graph — Pune→Jaipur UCS ₹3,235 (optimal) vs BFS ₹4,011, DLS(2) cutoff, IDS recovers. `/api/search/run` also returns UCS on the attraction graph vs A*.
+- **Module IV** `POST /api/decision/run`: CSP backtracking (MRV + forward checking) — ₹80k accepts Flight/mid, ₹45k backtracks to Train, ₹15k proves UNSAT (shortfall ₹16,268); minimax vs alpha–beta (move-ordered, 6/12 leaves at ₹80k, identical value).
+- **Module V** `POST /api/inference/run`: FOL unification, forward chaining (R1–R7, fired-rule trace) + backward chaining proof trees (`TopRecommendation(?d)` → Jaipur; false goals fail cleanly; malformed queries → 400).
+- **🎓 Modules I–IX Lab page** (`frontend/src/pages/ModulesPage.tsx`): run I→IX live in presentation order, each card with summary + full JSON trace; one-click full sequence.
+- **Presentation package:** `docs/MODULE-I-IX-MAPPING.md`, `docs/TESTING.md` (24 verified cases), `docs/PRESENTATION.md` (slides, demo script, Q&A, member split, fallback). Tests: `tests/test_modules_iix.py` + `test_v5_guidelines.py` (ALL_V5_GUIDELINES_OK). **Demo config note:** leave `frontend/.env.local`'s `VITE_API_URL` unset so Vite proxies `/api` → `:8000` (a stale port there breaks all UI calls).
 
 ## Phase 9 — Academic notes
 **Advantages:** genuine algorithm implementations with traces; uncertainty quantified, not asserted;
