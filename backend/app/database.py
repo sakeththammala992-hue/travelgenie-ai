@@ -1,5 +1,5 @@
 """Persistence: MongoDB Atlas if MONGODB_URI reachable, else local JSON store (same interface)."""
-import os, json, threading, uuid
+import os, json, shutil, threading, uuid
 from datetime import datetime, timezone
 
 def now(): return datetime.now(timezone.utc).isoformat()
@@ -67,7 +67,12 @@ def get_db():
             db=MongoDB(uri); print("Connected MongoDB"); return db,"mongo"
         except Exception as e:
             print(f"Mongo unavailable ({e}) -> JSON store fallback")
-    base=os.path.join(os.path.dirname(__file__),"..","data_store.json")
-    return JsonDB(os.path.abspath(base)),"json-local"
+    base=os.path.abspath(os.path.join(os.path.dirname(__file__),"..","data_store.json"))
+    if os.getenv("VERCEL") or not os.access(os.path.dirname(base), os.W_OK):
+        tmp_path="/tmp/data_store.json"
+        if not os.path.exists(tmp_path) and os.path.exists(base):
+            shutil.copy2(base, tmp_path)
+        return JsonDB(tmp_path),"json-tmp"
+    return JsonDB(base),"json-local"
 
 DB, DB_KIND = get_db()
